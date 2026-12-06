@@ -1,0 +1,36 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Runs the tests with --update, so every image snapshot in
+      # test/__image_snapshots__ is this commit's render, then sends them all
+      # to VisualCI to compare with the approved ones.
+      - name: Render the image snapshots
+        shell: bash
+        run: |
+          set +e
+          NODE_ENV=test pnpm exec vitest run --update
+          echo "tests exit code $?"
+          mkdir -p visualci-images
+          cp test/__image_snapshots__/*-snap.png visualci-images/
+          ls visualci-images | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-images
